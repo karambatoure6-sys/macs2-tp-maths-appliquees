@@ -1,0 +1,85 @@
+/*
+// ==========================================================
+// Poisson 2D avec éléments de Crouzeix-Raviart P1 non conformes
+// FreeFEM
+// ==========================================================
+//
+// Problème :
+//   -Delta u = f  dans Omega
+//   u = 0         sur le bord
+//
+// Espace discret : P1nc (Crouzeix-Raviart ordre 1)
+// sur triangles (simplexes 2D).
+// ==========================================================
+*/
+
+verbosity = 1;
+
+// ----------------------------------------------------------
+// 1) Maillage du carré unité [0,1]x[0,1]
+// ----------------------------------------------------------
+int n = 500;
+
+border b0(t=0,1){ x=t;   y=0;   label=1; }
+border b1(t=0,1){ x=1;   y=t;   label=2; }
+border b2(t=0,1){ x=1-t; y=1;   label=3; }
+border b3(t=0,1){ x=0;   y=1-t; label=4; }
+
+mesh Th = buildmesh(b0(n) + b1(n) + b2(n) + b3(n));
+
+plot(Th, wait=1, cmm="Maillage triangulaire");
+
+// ----------------------------------------------------------
+// 2) Espace EF non conforme Crouzeix-Raviart P1
+// ----------------------------------------------------------
+fespace Vh(Th, P1);
+Vh uh, vh;
+
+// ----------------------------------------------------------
+// 3) Données du problème
+// ----------------------------------------------------------
+func uExact = sin(pi*x)*sin(pi*y);
+func f      = 2*pi^2*sin(pi*x)*sin(pi*y);
+
+// ----------------------------------------------------------
+// 4) Formulation variationnelle
+//
+// Trouver uh dans Vh tel que
+//   ∫ grad_h(uh)·grad_h(vh) = ∫ f vh
+// pour tout vh dans Vh0
+//
+// En FreeFEM, pour P1nc, dx(.) et dy(.) donnent le gradient
+// par élément, ce qui correspond bien au gradient "cassé".
+// ----------------------------------------------------------
+problem PoissonCR(uh, vh)
+    = int2d(Th)(
+        dx(uh)*dx(vh)+dy(uh)*dy(vh)
+      )
+    - int2d(Th)(
+        f*vh
+      )
+    + on(1,2,3,4, uh=0);   // condition de Dirichlet homogène
+
+// ----------------------------------------------------------
+// 5) Résolution
+// ----------------------------------------------------------
+PoissonCR;
+
+// ----------------------------------------------------------
+// 6) Post-traitement
+// ----------------------------------------------------------
+Vh uI = uExact; // interpolation CR de la solution exacte
+
+real errL2   = sqrt(int2d(Th)((uh-uExact)^2));
+real errH1h  = sqrt(int2d(Th)((dx(uh) - dx(uI))^2 +(dy(uh)-dy(uI))^2 ) );
+
+cout << "----------------------------------------" << endl;
+cout << "Erreur L2            = " << errL2  << endl;
+cout << "Erreur H1 brisee     = " << errH1h << endl;
+cout << "----------------------------------------" << endl;
+
+// ----------------------------------------------------------
+// 7) Visualisation
+// ----------------------------------------------------------
+plot(uh, fill=1, value=1, wait=0, cmm="Solution P1 ");
+plot(uI, fill=1, value=1, wait=1, cmm="Interpolation P1 de la solution exacte");
